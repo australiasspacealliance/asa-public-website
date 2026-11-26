@@ -30,13 +30,16 @@
 				</div>
 				<template v-else>
 					<div class="row q-col-gutter-md q-mb-md items-center">
-						<div class="col-12 col-sm-6">
-							<q-input v-model="search" dense outlined dark clearable placeholder="Search by name" debounce="150">
+						<div class="col-12 col-sm-4">
+							<q-input v-model="search" dense outlined dark clearable placeholder="Search by name or class" debounce="150">
 								<template #prepend><q-icon name="search" /></template>
 							</q-input>
 						</div>
-						<div class="col-12 col-sm-6">
+						<div class="col-12 col-sm-4">
 							<q-select v-model="typeFilter" dense outlined dark :options="typeOptions" label="Type" />
+						</div>
+						<div v-if="classOptions.length > 1" class="col-12 col-sm-4">
+							<q-select v-model="classFilter" dense outlined dark :options="classOptions" label="Class" />
 						</div>
 					</div>
 					<div class="text-caption text-grey-6 q-mb-md">{{ filtered.length }} of {{ items.length }} items</div>
@@ -45,7 +48,12 @@
 						<div v-for="item in visible" :key="item.id" class="cat-card">
 							<div class="text-subtitle1 text-bold">{{ item.name }}</div>
 							<div class="text-caption text-grey-6">
-								{{ [item.type, item.sub, item.size ? `Size ${item.size}` : "", item.grade ? `Grade ${item.grade}` : ""].filter(Boolean).join(" · ") }}
+								{{ [item.type, item.sub, item.size ? `Size ${item.size}` : "", item.class ? "" : item.grade ? `Grade ${item.grade}` : ""].filter(Boolean).join(" · ") }}
+							</div>
+							<div v-if="item.class" class="q-mt-xs">
+								<q-badge :color="CLASS_COLOUR[item.class] || 'grey-8'" :label="item.class" class="q-mr-xs" />
+								<q-badge outline color="grey-5" :label="`Grade ${item.gradeLetter}`" />
+								<div class="text-caption text-grey-6 q-mt-xs">{{ CLASS_HELP[item.class] }}</div>
 							</div>
 							<div class="cat-tiers q-mt-sm">
 								<div v-for="t in item.tiers" :key="t.label" class="cat-tier row justify-between">
@@ -86,6 +94,8 @@ interface IItem {
 	sub: string;
 	size: string;
 	grade: string;
+	class?: string; // S108: optional, only parts whose class is confirmed
+	gradeLetter?: string; // A to D (A is the best)
 	tiers: ITier[];
 }
 const CATALOGUE_API_URL = "https://asa-ops-bot.australiasspacealliance.workers.dev/public/catalogue";
@@ -95,6 +105,20 @@ const loading = ref(true);
 const errored = ref(false);
 const search = ref<string | null>("");
 const typeFilter = ref("All types");
+const classFilter = ref("All classes");
+// one plain line per class (from CIG's "The Shipyard: Other Ship Items" post)
+const CLASS_HELP: Record<string, string> = {
+	Civilian: "All-rounder, the most common.",
+	Industrial: "Tough, for work ships: steady output, little wear, but loud.",
+	Military: "Best overall for its job, built for combat, costs more.",
+	Stealth: "Low signature, hard to detect, gives up some performance.",
+	Competition: "Speed and performance, less durable.",
+};
+const CLASS_COLOUR: Record<string, string> = { Civilian: "blue-grey-7", Industrial: "orange-9", Military: "green-9", Stealth: "deep-purple-7", Competition: "red-8" };
+const classOptions = computed(() => {
+	const c = [...new Set(items.value.map((i) => i.class).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b));
+	return c.length ? ["All classes", ...c] : [];
+});
 const shown = ref(60);
 // small types (under 10 items) are grouped under "Other" so the type list stays short
 const SMALL = 10;
@@ -109,11 +133,12 @@ const filtered = computed(() => {
 	return items.value.filter(
 		(i) =>
 			(typeFilter.value === "All types" || groupOf(i) === typeFilter.value) &&
-			(!q || `${i.name}${i.type}${i.sub}`.toLowerCase().replace(/[^a-z0-9]/g, "").includes(q))
+			(classFilter.value === "All classes" || i.class === classFilter.value) &&
+			(!q || `${i.name}${i.type}${i.sub}${i.class ?? ""}`.toLowerCase().replace(/[^a-z0-9]/g, "").includes(q))
 	);
 });
 const visible = computed(() => filtered.value.slice(0, shown.value));
-watch([search, typeFilter], () => (shown.value = 60));
+watch([search, typeFilter, classFilter], () => (shown.value = 60));
 const fmt = (n: number) => n.toLocaleString("en-AU");
 async function load() {
 	loading.value = true;
