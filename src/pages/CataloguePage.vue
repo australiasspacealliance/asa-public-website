@@ -1,0 +1,168 @@
+<template>
+	<q-page class="cat-page">
+		<div class="cat-hero q-px-md q-pt-xl q-pb-lg">
+			<div class="cat-inner">
+				<div class="text-overline text-primary">Australis Space Alliance</div>
+				<div class="text-h3 text-bold text-white">What we can make</div>
+				<div class="text-subtitle1 text-grey-5 q-mt-sm cat-copy">
+					Everything here is made to order. Nothing is sitting on a shelf: we craft it for you when you ask. {{ craftTime }}.
+					Prices are a guide in aUEC and depend on the quality you pick. Join our Discord to place an order.
+				</div>
+				<q-btn
+					class="q-mt-md"
+					color="primary"
+					icon="fab fa-discord"
+					label="Order on Discord"
+					href="https://discord.gg/australis"
+					target="_blank"
+					rel="noopener"
+					no-caps
+				/>
+			</div>
+		</div>
+
+		<div class="cat-body q-px-md q-pb-xl">
+			<div class="cat-inner">
+				<div v-if="loading" class="flex flex-center q-py-xl"><q-spinner color="primary" size="42px" /></div>
+				<div v-else-if="errored" class="flex flex-center column q-py-xl q-gutter-sm">
+					<div class="text-subtitle1 text-grey-5">Couldn't load the catalogue right now.</div>
+					<q-btn flat color="primary" label="Try again" @click="load" />
+				</div>
+				<template v-else>
+					<div class="row q-col-gutter-md q-mb-md items-center">
+						<div class="col-12 col-sm-6">
+							<q-input v-model="search" dense outlined dark clearable placeholder="Search by name" debounce="150">
+								<template #prepend><q-icon name="search" /></template>
+							</q-input>
+						</div>
+						<div class="col-12 col-sm-6">
+							<q-select v-model="typeFilter" dense outlined dark :options="typeOptions" label="Type" />
+						</div>
+					</div>
+					<div class="text-caption text-grey-6 q-mb-md">{{ filtered.length }} of {{ items.length }} items</div>
+					<div v-if="filtered.length === 0" class="text-subtitle1 text-grey-6 q-py-lg">Nothing matches that search.</div>
+					<div v-else class="cat-grid">
+						<div v-for="item in visible" :key="item.id" class="cat-card">
+							<div class="text-subtitle1 text-bold">{{ item.name }}</div>
+							<div class="text-caption text-grey-6">
+								{{ [item.type, item.sub, item.size ? `Size ${item.size}` : "", item.grade ? `Grade ${item.grade}` : ""].filter(Boolean).join(" · ") }}
+							</div>
+							<div class="cat-tiers q-mt-sm">
+								<div v-for="t in item.tiers" :key="t.label" class="cat-tier row justify-between">
+									<span class="text-grey-5">{{ t.label }}</span>
+									<span class="text-bold">{{ t.price ? `about ${fmt(t.price)} aUEC` : "quote on request" }}</span>
+								</div>
+							</div>
+							<div class="text-caption text-primary q-mt-sm">Made to order</div>
+						</div>
+					</div>
+					<div v-if="visible.length < filtered.length" class="flex flex-center q-mt-lg">
+						<q-btn outline color="primary" no-caps :label="`Show more (${filtered.length - visible.length} left)`" @click="shown += 60" />
+					</div>
+					<div class="text-caption text-grey-7 q-mt-xl">
+						Prices are in in-game currency (aUEC) only and are a guide: staff confirm the real price before anything is crafted.
+						Unofficial Star Citizen fan content, not approved or endorsed by Cloud Imperium Games.
+					</div>
+				</template>
+			</div>
+		</div>
+	</q-page>
+</template>
+
+<script setup lang="ts">
+import { ref, computed, watch, onMounted } from "vue";
+defineOptions({ name: "CataloguePage" });
+interface ITier {
+	q: number;
+	label: string;
+	price: number | null;
+	estimate: boolean;
+	canMakeNow: boolean;
+}
+interface IItem {
+	id: string;
+	name: string;
+	type: string;
+	sub: string;
+	size: string;
+	grade: string;
+	tiers: ITier[];
+}
+const CATALOGUE_API_URL = "https://asa-ops-bot.australiasspacealliance.workers.dev/public/catalogue";
+const items = ref<IItem[]>([]);
+const craftTime = ref("Usually quick, up to 3 days");
+const loading = ref(true);
+const errored = ref(false);
+const search = ref<string | null>("");
+const typeFilter = ref("All types");
+const shown = ref(60);
+// small types (under 10 items) are grouped under "Other" so the type list stays short
+const SMALL = 10;
+const typeCounts = computed(() => items.value.reduce((m: Record<string, number>, i) => ((m[i.type] = (m[i.type] || 0) + 1), m), {}));
+const groupOf = (i: IItem) => ((typeCounts.value[i.type] || 0) < SMALL ? "Other" : i.type);
+const typeOptions = computed(() => {
+	const g = [...new Set(items.value.map(groupOf))].sort((a, b) => (a === "Other" ? 1 : b === "Other" ? -1 : a.localeCompare(b)));
+	return ["All types", ...g];
+});
+const filtered = computed(() => {
+	const q = (search.value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+	return items.value.filter(
+		(i) =>
+			(typeFilter.value === "All types" || groupOf(i) === typeFilter.value) &&
+			(!q || `${i.name}${i.type}${i.sub}`.toLowerCase().replace(/[^a-z0-9]/g, "").includes(q))
+	);
+});
+const visible = computed(() => filtered.value.slice(0, shown.value));
+watch([search, typeFilter], () => (shown.value = 60));
+const fmt = (n: number) => n.toLocaleString("en-AU");
+async function load() {
+	loading.value = true;
+	errored.value = false;
+	try {
+		const res = await fetch(CATALOGUE_API_URL);
+		if (!res.ok) throw new Error(`catalogue fetch failed: ${res.status}`);
+		const data = await res.json();
+		// only items with at least one priced tier are shown; unpriced ones join automatically once they have a price
+		items.value = (Array.isArray(data.items) ? (data.items as IItem[]) : []).filter((i) => (i.tiers || []).some((t) => t.price));
+		if (data.craftTime) craftTime.value = data.craftTime;
+	} catch (err) {
+		console.warn("[CataloguePage] couldn't load catalogue", err);
+		errored.value = true;
+	} finally {
+		loading.value = false;
+	}
+}
+onMounted(load);
+</script>
+
+<style lang="scss" scoped>
+.cat-page {
+	background-color: $dark-page;
+}
+.cat-hero {
+	background: linear-gradient(180deg, rgba(25, 118, 210, 0.12) 0%, rgba(18, 18, 18, 0) 100%);
+	border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.cat-inner {
+	max-width: 1100px;
+	margin: 0 auto;
+}
+.cat-copy {
+	max-width: 680px;
+}
+.cat-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+	gap: 16px;
+}
+.cat-card {
+	background-color: #1a1a1e;
+	border: 1px solid rgba(255, 255, 255, 0.07);
+	border-radius: 10px;
+	padding: 14px 16px 16px;
+}
+.cat-tier {
+	font-size: 0.85rem;
+	padding: 2px 0;
+}
+</style>

@@ -63,6 +63,7 @@ const menuItems = ref<ILinkOption[]>([
 			{ label: "Home", route: "/" },
 			{ label: "Roster", route: "/roster" },
 			{ label: "Events", route: "/events" },
+			{ label: "What we make", route: "/catalogue" },
 			{ label: "Discord", icon: "fab fa-discord", externalLink: "https://discord.gg/australis" },
 		]);
 </script>
