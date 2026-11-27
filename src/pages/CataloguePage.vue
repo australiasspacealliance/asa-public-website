@@ -46,6 +46,14 @@
 					<div v-if="filtered.length === 0" class="text-subtitle1 text-grey-6 q-py-lg">Nothing matches that search.</div>
 					<div v-else class="cat-grid">
 						<div v-for="item in visible" :key="item.id" class="cat-card">
+							<!-- fixed 16:9 box: the page does not jump while pictures load. No picture = a placeholder in the class colour -->
+							<div class="cat-pic q-mb-sm">
+								<img v-if="hasPic(item.id)" :src="`/images/items/${item.id}.webp`" :alt="item.name" width="600" height="338" loading="lazy" decoding="async" @error="broken.add(String(item.id))" />
+								<div v-else :class="['cat-nopic', `bg-${CLASS_COLOUR[item.class || ''] || 'grey-10'}`]">
+									<span>{{ item.sub || item.type }}</span>
+									<small>No picture yet</small>
+								</div>
+							</div>
 							<div class="text-subtitle1 text-bold">{{ item.name }}</div>
 							<div class="text-caption text-grey-6">
 								{{ [item.type, item.sub, item.size ? `Size ${item.size}` : "", item.class ? "" : item.grade ? `Grade ${item.grade}` : ""].filter(Boolean).join(" · ") }}
@@ -70,6 +78,7 @@
 					<div class="text-caption text-grey-7 q-mt-xl">
 						Prices are in in-game currency (aUEC) only and are a guide: staff confirm the real price before anything is crafted.
 						Unofficial Star Citizen fan content, not approved or endorsed by Cloud Imperium Games.
+						Item images courtesy of the <a href="https://starcitizen.tools" target="_blank" rel="noopener" class="text-grey-5">Star Citizen Wiki</a>; game content &copy; Cloud Imperium.
 					</div>
 				</template>
 			</div>
@@ -78,7 +87,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from "vue";
+import { ref, reactive, computed, watch, onMounted } from "vue";
+import pictureIds from "../data/item-pictures.json";
 defineOptions({ name: "CataloguePage" });
 interface ITier {
 	q: number;
@@ -116,6 +126,10 @@ const CLASS_HELP: Record<string, string> = {
 	Competition: "Speed and performance, less durable.",
 };
 const CLASS_COLOUR: Record<string, string> = { Civilian: "blue-grey-7", Industrial: "orange-9", Military: "green-9", Stealth: "deep-purple-7", Competition: "red-8" };
+// ids with a picture in public/images/items/<id>.webp
+const PICTURES = new Set<string>((pictureIds as string[]).map(String));
+const broken = reactive(new Set<string>());
+const hasPic = (id: string | number) => PICTURES.has(String(id)) && !broken.has(String(id));
 const classOptions = computed(() => {
 	const c = [...new Set(items.value.map((i) => i.class).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b));
 	return c.length ? ["All classes", ...c] : [];
@@ -180,6 +194,31 @@ onMounted(load);
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
 	gap: 16px;
+}
+.cat-pic {
+	aspect-ratio: 16 / 9;
+	border-radius: 8px;
+	overflow: hidden;
+	background: #0e0e11;
+	img {
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+		display: block;
+	}
+}
+.cat-nopic {
+	width: 100%;
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	opacity: 0.55;
+	font-weight: 600;
+	small {
+		font-weight: 400;
+	}
 }
 .cat-card {
 	background-color: #1a1a1e;
