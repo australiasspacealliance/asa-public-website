@@ -5,7 +5,7 @@
 				<div class="text-overline text-primary">Australis Space Alliance</div>
 				<div class="text-h3 text-bold text-white">What we can make</div>
 				<div class="text-subtitle1 text-grey-5 q-mt-sm cat-copy">
-					Everything here is made to order. Nothing is sitting on a shelf: we craft it for you when you ask. {{ craftTime }}.
+					Everything on this page can be made to order: we craft it for you when you ask. Some items are also ready now in our Discord shop. {{ craftTime }}.
 					Prices are a guide in aUEC and depend on the quality you pick. Join our Discord to place an order.
 				</div>
 				<q-btn
@@ -45,14 +45,19 @@
 					<div class="text-caption text-grey-6 q-mb-md">{{ filtered.length }} of {{ items.length }} items</div>
 					<div v-if="filtered.length === 0" class="text-subtitle1 text-grey-6 q-py-lg">Nothing matches that search.</div>
 					<div v-else class="cat-grid">
-						<div v-for="item in visible" :key="item.id" class="cat-card">
+						<div v-for="(item, index) in visible" :key="item.id" class="cat-card">
 							<!-- fixed 16:9 box: the page does not jump while pictures load. No picture = a placeholder in the class colour -->
 							<div class="cat-pic q-mb-sm">
-								<img v-if="hasPic(item.id)" :src="`/images/items/${item.id}.webp`" :alt="item.name" width="600" height="338" loading="lazy" decoding="async" @error="broken.add(String(item.id))" />
-								<div v-else :class="['cat-nopic', `bg-${CLASS_COLOUR[item.class || ''] || 'grey-10'}`]">
-									<span>{{ item.sub || item.type }}</span>
-									<small>No picture yet</small>
+								<img v-if="picOf(item.id)" :src="`/images/items/${picOf(item.id)}.webp`" :alt="item.name" width="600" height="338" :loading="index < 12 ? 'eager' : 'lazy'" decoding="async" @error="broken.add(picOf(item.id))" />
+								<div v-else :class="['cat-nopic', `bg-${CLASS_COLOUR[item.class || ''] || TYPE_COLOUR[item.type] || 'blue-grey-9'}`]">
+									<div class="cat-initial">{{ item.name.charAt(0).toUpperCase() }}</div>
+									<div class="row items-center q-gutter-x-xs">
+										<q-icon :name="TYPE_ICON[item.type] || 'inventory_2'" size="18px" />
+										<span>{{ item.class || item.sub || item.type }}</span>
+									</div>
+									<small>Picture coming</small>
 								</div>
+								<div v-if="isFallback(item.id)" class="cat-picnote">Standard colour shown</div>
 							</div>
 							<div class="text-subtitle1 text-bold">{{ item.name }}</div>
 							<div class="text-caption text-grey-6">
@@ -77,8 +82,10 @@
 					</div>
 					<div class="text-caption text-grey-7 q-mt-xl">
 						Prices are in in-game currency (aUEC) only and are a guide: staff confirm the real price before anything is crafted.
-						Unofficial Star Citizen fan content, not approved or endorsed by Cloud Imperium Games.
-						Item images courtesy of the <a href="https://starcitizen.tools" target="_blank" rel="noopener" class="text-grey-5">Star Citizen Wiki</a>; game content &copy; Cloud Imperium.
+						Item images courtesy of the
+						<a href="https://starcitizen.tools" target="_blank" rel="noopener" class="text-grey-5">Star Citizen Wiki</a> community and
+						<a href="https://cstone.space" target="_blank" rel="noopener" class="text-grey-5">cstone.space</a>; game content &copy; Cloud Imperium.
+						Unofficial Star Citizen fan site, not endorsed by Cloud Imperium Games.
 					</div>
 				</template>
 			</div>
@@ -89,6 +96,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted } from "vue";
 import pictureIds from "../data/item-pictures.json";
+import pictureFallbacks from "../data/item-picture-fallbacks.json";
 defineOptions({ name: "CataloguePage" });
 interface ITier {
 	q: number;
@@ -119,17 +127,24 @@ const typeFilter = ref("All types");
 const classFilter = ref("All classes");
 // one plain line per class (from CIG's "The Shipyard: Other Ship Items" post)
 const CLASS_HELP: Record<string, string> = {
-	Civilian: "All-rounder, the most common.",
-	Industrial: "Tough, for work ships: steady output, little wear, but loud.",
-	Military: "Best overall for its job, built for combat, costs more.",
-	Stealth: "Low signature, hard to detect, gives up some performance.",
-	Competition: "Speed and performance, less durable.",
+	Civilian: "All-rounder, the most common, fits most jobs.",
+	Industrial: "Tough for work ships: steady output, little wear, but loud (high emissions).",
+	Military: "The best overall for its job, built for combat, at the cost of emissions and price.",
+	Stealth: "Low signature (hard to detect), but gives up some performance.",
+	Competition: "Pure speed and performance, but less durable and easy to spot.",
 };
 const CLASS_COLOUR: Record<string, string> = { Civilian: "blue-grey-7", Industrial: "orange-9", Military: "green-9", Stealth: "deep-purple-7", Competition: "red-8" };
-// ids with a picture in public/images/items/<id>.webp
+// ids with a picture in public/images/items/<id>.webp; colour variants without one borrow the base item's picture
 const PICTURES = new Set<string>((pictureIds as string[]).map(String));
+const FALLBACKS = pictureFallbacks as Record<string, string>;
 const broken = reactive(new Set<string>());
-const hasPic = (id: string | number) => PICTURES.has(String(id)) && !broken.has(String(id));
+const picOf = (id: string | number) => {
+	const own = PICTURES.has(String(id)) ? String(id) : FALLBACKS[String(id)] || "";
+	return broken.has(own) ? "" : own;
+};
+const isFallback = (id: string | number) => !PICTURES.has(String(id)) && !!picOf(id);
+const TYPE_COLOUR: Record<string, string> = { Armor: "indigo-9", "Personal Weapons": "brown-8", "Vehicle Weapons": "red-10", Components: "blue-grey-8", Utility: "teal-9" };
+const TYPE_ICON: Record<string, string> = { Armor: "shield", "Personal Weapons": "gps_fixed", "Vehicle Weapons": "rocket_launch", Components: "memory", Utility: "construction" };
 const classOptions = computed(() => {
 	const c = [...new Set(items.value.map((i) => i.class).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b));
 	return c.length ? ["All classes", ...c] : [];
@@ -196,6 +211,7 @@ onMounted(load);
 	gap: 16px;
 }
 .cat-pic {
+	position: relative;
 	aspect-ratio: 16 / 9;
 	border-radius: 8px;
 	overflow: hidden;
@@ -214,11 +230,26 @@ onMounted(load);
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	opacity: 0.55;
 	font-weight: 600;
+	color: #fff;
 	small {
 		font-weight: 400;
+		opacity: 0.75;
 	}
+}
+.cat-initial {
+	font-size: 44px;
+	line-height: 1.1;
+}
+.cat-picnote {
+	position: absolute;
+	right: 6px;
+	bottom: 4px;
+	font-size: 11px;
+	color: #bbb;
+	background: rgba(0, 0, 0, 0.6);
+	border-radius: 4px;
+	padding: 1px 6px;
 }
 .cat-card {
 	background-color: #1a1a1e;

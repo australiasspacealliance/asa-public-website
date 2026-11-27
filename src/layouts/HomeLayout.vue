@@ -3,7 +3,7 @@
 		<q-header class="bg-black flex justify-center row items-center">
 			<q-space />
 
-			<div style="display: flex; justify-content: space-between; align-items: center">
+			<div class="menu-row" style="display: flex; justify-content: space-between; align-items: center">
 				<template v-for="(item, index) in menuItems" :key="index">
 					<q-btn
 						v-if="!item.subMenu"
@@ -69,6 +69,18 @@ const menuItems = ref<ILinkOption[]>([
 </script>
 
 <style lang="scss">
+// phones: keep every menu label on one line
+@media (max-width: 599px) {
+	.menu-row .q-btn {
+		padding: 4px 6px;
+		font-size: 12px;
+		white-space: nowrap;
+	}
+	.menu-row .q-btn .q-btn__content {
+		flex-wrap: nowrap;
+	}
+}
+
 html {
 	scroll-behavior: smooth;
 }
