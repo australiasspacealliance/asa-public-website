@@ -29,26 +29,47 @@
 					<q-btn flat color="primary" label="Try again" @click="load" />
 				</div>
 				<template v-else>
-					<div class="row q-col-gutter-md q-mb-md items-center">
+					<div class="row q-col-gutter-sm q-mb-sm items-center">
 						<div class="col-12 col-sm-4">
 							<q-input v-model="search" dense outlined dark clearable placeholder="Search by name or class" debounce="150">
 								<template #prepend><q-icon name="search" /></template>
 							</q-input>
 						</div>
-						<div class="col-12 col-sm-4">
+						<div class="col-6 col-sm-4">
 							<q-select v-model="typeFilter" dense outlined dark :options="typeOptions" label="Type" />
 						</div>
-						<div v-if="classOptions.length > 1" class="col-12 col-sm-4">
+						<div v-if="classOptions.length > 1" class="col-6 col-sm-4">
 							<q-select v-model="classFilter" dense outlined dark :options="classOptions" label="Class" />
 						</div>
+						<div v-if="qualityOptions.length > 1" class="col-6 col-sm-4">
+							<q-select v-model="qualityFilter" dense outlined dark :options="qualityOptions" label="Quality" />
+						</div>
+						<div class="col-6 col-sm-4">
+							<q-select v-model="sortBy" dense outlined dark emit-value map-options :options="SORT_OPTIONS" label="Sort" />
+						</div>
+						<div v-if="anyReady" class="col-12 col-sm-4">
+							<q-toggle v-model="readyOnly" dark color="positive" :label="`${READY_LABEL} only`" />
+						</div>
 					</div>
-					<div class="text-caption text-grey-6 q-mb-md">{{ filtered.length }} of {{ items.length }} items</div>
-					<div v-if="filtered.length === 0" class="text-subtitle1 text-grey-6 q-py-lg">Nothing matches that search.</div>
+					<div class="text-caption text-grey-6 q-mb-md">
+						<div>{{ filtered.length }} of {{ items.length }} items</div>
+						<div v-if="sortBy !== 'default'">
+							Sorted by {{ qualityFilter === ANY_QUALITY ? "each item's lowest listed price" : `the ${qualityFilter} price` }}. "Ask us" and unpriced items are last.
+						</div>
+						<div v-if="anyReady">
+							<q-icon name="check_circle" color="positive" /> {{ READY_LABEL }}: we have the materials for that quality. It is still made when you order.
+						</div>
+					</div>
+					<div v-if="filtered.length === 0" class="q-py-lg">
+						<div class="text-subtitle1 text-grey-6">Nothing matches those filters.</div>
+						<q-btn flat no-caps color="primary" class="q-mt-sm" label="Clear filters" @click="clearFilters" />
+					</div>
 					<div v-else class="cat-grid">
 						<div v-for="(item, index) in visible" :key="item.id" class="cat-card">
 							<!-- fixed 16:9 box: the page does not jump while pictures load. No picture = a placeholder in the class colour -->
 							<div class="cat-pic q-mb-sm">
-								<img v-if="picOf(item.id)" :src="`/images/items/${picOf(item.id)}.webp`" :alt="item.name" width="600" height="338" :loading="index < 12 ? 'eager' : 'lazy'" decoding="async" @error="broken.add(picOf(item.id))" />
+								<!-- loading comes before src, so the browser knows a picture is lazy before it has an address to fetch -->
+								<img v-if="picOf(item.id)" :loading="index < EAGER_PICTURES ? 'eager' : 'lazy'" decoding="async" width="600" height="338" :alt="item.name" :src="`/images/items/${picOf(item.id)}.webp`" @error="broken.add(picOf(item.id))" />
 								<div v-else :class="['cat-nopic', `bg-${CLASS_COLOUR[item.class || ''] || TYPE_COLOUR[item.type] || 'blue-grey-9'}`]">
 									<div class="cat-initial">{{ item.name.charAt(0).toUpperCase() }}</div>
 									<div class="row items-center q-gutter-x-xs">
@@ -59,7 +80,10 @@
 								</div>
 								<div v-if="isFallback(item.id)" class="cat-picnote">Standard colour shown</div>
 							</div>
-							<div class="text-subtitle1 text-bold">{{ item.name }}</div>
+							<div class="row no-wrap items-start justify-between q-gutter-x-sm">
+								<div class="col text-subtitle1 text-bold cat-name">{{ item.name }}</div>
+								<q-badge v-if="readyTiers(item).length" color="positive" class="cat-ready" :label="READY_LABEL" />
+							</div>
 							<div class="text-caption text-grey-6">
 								{{ [item.type, item.sub, item.size ? `Size ${item.size}` : "", item.class ? "" : item.grade ? `Grade ${item.grade}` : ""].filter(Boolean).join(" · ") }}
 							</div>
@@ -69,8 +93,8 @@
 								<div class="text-caption text-grey-6 q-mt-xs">{{ CLASS_HELP[item.class] }}</div>
 							</div>
 							<div class="cat-tiers q-mt-sm">
-								<div v-for="t in item.tiers" :key="t.label" class="cat-tier row justify-between">
-									<span class="text-grey-5">{{ t.label }}</span>
+								<div v-for="t in item.tiers" :key="t.label" :class="['cat-tier row justify-between', { 'cat-tier--picked': t.label === qualityFilter }]">
+									<span class="text-grey-5">{{ t.label }}<q-icon v-if="t.canMakeNow" name="check_circle" color="positive" class="q-ml-xs" role="img" aria-hidden="false" :aria-label="READY_LABEL" /></span>
 									<span class="text-bold">{{ t.askUs ? "Ask us" : t.price ? `about ${fmt(t.price)} aUEC` : "quote on request" }}</span>
 								</div>
 							</div>
@@ -125,6 +149,20 @@ const errored = ref(false);
 const search = ref<string | null>("");
 const typeFilter = ref("All types");
 const classFilter = ref("All classes");
+const ANY_QUALITY = "Any quality";
+const qualityFilter = ref(ANY_QUALITY);
+const readyOnly = ref(false);
+type SortKey = "default" | "low" | "high";
+const sortBy = ref<SortKey>("default");
+const SORT_OPTIONS: { label: string; value: SortKey }[] = [
+	{ label: "Standard order", value: "default" },
+	{ label: "Price: low to high", value: "low" },
+	{ label: "Price: high to low", value: "high" },
+];
+// wording for the feed's canMakeNow flag (set per quality tier): materials in stock, not a pre-made item
+const READY_LABEL = "Ready now";
+// only the first pictures load straight away (a phone shows one or two cards); the rest wait until scrolled near
+const EAGER_PICTURES = 2;
 // one plain line per class (from CIG's "The Shipyard: Other Ship Items" post)
 const CLASS_HELP: Record<string, string> = {
 	Civilian: "All-rounder, the most common, fits most jobs.",
@@ -158,17 +196,52 @@ const typeOptions = computed(() => {
 	const g = [...new Set(items.value.map(groupOf))].sort((a, b) => (a === "Other" ? 1 : b === "Other" ? -1 : a.localeCompare(b)));
 	return ["All types", ...g];
 });
+// the tiers the quality filter is looking at: the picked one, or all of them
+const pickedTiers = (i: IItem) => (qualityFilter.value === ANY_QUALITY ? i.tiers : i.tiers.filter((t) => t.label === qualityFilter.value));
+const isListed = (t: ITier) => !!(t.price || t.askUs);
+const readyTiers = (i: IItem) => pickedTiers(i).filter((t) => t.canMakeNow === true);
+// lowest shown price in the picked tiers; null = nothing to sort on ("Ask us" or unpriced)
+const sortPrice = (i: IItem) => {
+	const p = pickedTiers(i).flatMap((t) => (!t.askUs && t.price ? [t.price] : []));
+	return p.length ? Math.min(...p) : null;
+};
+// qualities that at least one item lists with a price or "Ask us"
+const qualityOptions = computed(() => {
+	const m = new Map<string, number>();
+	for (const i of items.value) for (const t of i.tiers) if (isListed(t)) m.set(t.label, t.q);
+	const q = [...m].sort((a, b) => a[1] - b[1]).map(([label]) => label);
+	return q.length ? [ANY_QUALITY, ...q] : [];
+});
+const anyReady = computed(() => items.value.some((i) => i.tiers.some((t) => t.canMakeNow === true)));
 const filtered = computed(() => {
 	const q = (search.value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
-	return items.value.filter(
+	const list = items.value.filter(
 		(i) =>
 			(typeFilter.value === "All types" || groupOf(i) === typeFilter.value) &&
 			(classFilter.value === "All classes" || i.class === classFilter.value) &&
+			(qualityFilter.value === ANY_QUALITY || pickedTiers(i).some(isListed)) &&
+			(!readyOnly.value || readyTiers(i).length > 0) &&
 			(!q || `${i.name}${i.type}${i.sub}${i.class ?? ""}`.toLowerCase().replace(/[^a-z0-9]/g, "").includes(q))
 	);
+	if (sortBy.value === "default") return list;
+	const dir = sortBy.value === "low" ? 1 : -1;
+	// filter() made a copy, so sorting it leaves the feed order alone; ties keep that order
+	return list.sort((a, b) => {
+		const x = sortPrice(a);
+		const y = sortPrice(b);
+		if (x === null || y === null) return Number(x === null) - Number(y === null);
+		return (x - y) * dir;
+	});
 });
 const visible = computed(() => filtered.value.slice(0, shown.value));
-watch([search, typeFilter, classFilter], () => (shown.value = 60));
+watch([search, typeFilter, classFilter, qualityFilter, readyOnly, sortBy], () => (shown.value = 60));
+function clearFilters() {
+	search.value = "";
+	typeFilter.value = "All types";
+	classFilter.value = "All classes";
+	qualityFilter.value = ANY_QUALITY;
+	readyOnly.value = false;
+}
 const fmt = (n: number) => n.toLocaleString("en-AU");
 async function load() {
 	loading.value = true;
@@ -260,5 +333,19 @@ onMounted(load);
 .cat-tier {
 	font-size: 0.85rem;
 	padding: 2px 0;
+}
+.cat-tier--picked {
+	background: rgba(25, 118, 210, 0.25);
+	border-radius: 4px;
+	margin: 0 -6px;
+	padding: 2px 6px;
+}
+.cat-name {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.cat-ready {
+	flex: none;
+	margin-top: 6px;
 }
 </style>
