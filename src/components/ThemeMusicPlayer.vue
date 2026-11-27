@@ -255,15 +255,26 @@ watch(isPlaying, savePrefs);
 	}
 }
 
-@media (max-width: 600px) {
+// phones: the button sits in the top bar, where it cannot cover page content (same width as the layout's phone rules)
+@media (max-width: 599px) {
 	.theme-music {
-		right: 16px;
-		bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+		top: calc(1px + env(safe-area-inset-top, 0px));
+		right: 4px;
+		bottom: auto;
+		flex-direction: column-reverse;
+	}
+
+	.theme-music-panel {
+		margin-top: 8px;
+		margin-bottom: 0;
 	}
 
 	.theme-music-fab {
-		width: 48px;
-		height: 48px;
+		width: 30px;
+		height: 30px;
+		min-width: 30px;
+		min-height: 30px;
+		box-shadow: none;
 	}
 }
 </style>

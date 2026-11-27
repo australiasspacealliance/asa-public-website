@@ -5,7 +5,7 @@
 				<div class="text-overline text-primary">Australis Space Alliance</div>
 				<div class="text-h3 text-bold text-white">What we can make</div>
 				<div class="text-subtitle1 text-grey-5 q-mt-sm cat-copy">
-					Everything on this page can be made to order: we craft it for you when you ask. Some items are also ready now in our Discord shop. {{ craftTime }}.
+					Everything on this page can be made to order: we craft it for you when you ask. {{ craftTime }}.
 					Prices are a guide in aUEC and depend on the quality you pick. Join our Discord to place an order.
 				</div>
 				<q-btn
@@ -80,12 +80,12 @@
 								</div>
 								<div v-if="isFallback(item.id)" class="cat-picnote">Standard colour shown</div>
 							</div>
-							<div class="row no-wrap items-start justify-between q-gutter-x-sm">
-								<div class="col text-subtitle1 text-bold cat-name">{{ item.name }}</div>
-								<q-badge v-if="readyTiers(item).length" color="positive" class="cat-ready" :label="READY_LABEL" />
-							</div>
+							<div class="text-subtitle1 text-bold cat-name">{{ item.name }}</div>
 							<div class="text-caption text-grey-6">
 								{{ [item.type, item.sub, item.size ? `Size ${item.size}` : "", item.class ? "" : item.grade ? `Grade ${item.grade}` : ""].filter(Boolean).join(" · ") }}
+							</div>
+							<div v-if="readyTiers(item).length" class="q-mt-xs">
+								<q-badge color="positive" :label="READY_LABEL" />
 							</div>
 							<div v-if="item.class" class="q-mt-xs">
 								<q-badge :color="CLASS_COLOUR[item.class] || 'grey-8'" :label="item.class" class="q-mr-xs" />
@@ -160,7 +160,7 @@ const SORT_OPTIONS: { label: string; value: SortKey }[] = [
 	{ label: "Price: high to low", value: "high" },
 ];
 // wording for the feed's canMakeNow flag (set per quality tier): materials in stock, not a pre-made item
-const READY_LABEL = "Ready now";
+const READY_LABEL = "Materials in stock";
 // only the first pictures load straight away (a phone shows one or two cards); the rest wait until scrolled near
 const EAGER_PICTURES = 2;
 // one plain line per class (from CIG's "The Shipyard: Other Ship Items" post)
@@ -344,8 +344,26 @@ onMounted(load);
 	min-width: 0;
 	overflow-wrap: anywhere;
 }
-.cat-ready {
-	flex: none;
-	margin-top: 6px;
+// phones: a shorter top section, so the first item shows without a long scroll
+@media (max-width: 599px) {
+	.cat-hero {
+		padding-top: 12px !important;
+		padding-bottom: 12px !important;
+		.text-h3 {
+			font-size: 28px;
+			line-height: 1.2;
+		}
+		.cat-copy {
+			font-size: 14px;
+			line-height: 1.4;
+			margin-top: 4px !important;
+		}
+		.q-btn {
+			margin-top: 10px !important;
+		}
+	}
+	.cat-body {
+		padding-top: 12px;
+	}
 }
 </style>

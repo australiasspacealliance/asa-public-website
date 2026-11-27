@@ -1,6 +1,6 @@
 <template>
 	<q-layout view="lHh Lpr lFf">
-		<q-header class="bg-black flex justify-center row items-center">
+		<q-header class="site-header bg-black flex justify-center row items-center">
 			<q-space />
 
 			<div class="menu-row" style="display: flex; justify-content: space-between; align-items: center">
@@ -69,8 +69,19 @@ const menuItems = ref<ILinkOption[]>([
 </script>
 
 <style lang="scss">
-// phones: keep every menu label on one line
+// phones: keep every menu label on one line, centred in the space left of the music button
 @media (max-width: 599px) {
+	.site-header {
+		padding-right: 38px;
+		min-height: 32px; // the music button is 30px tall
+		.q-space {
+			display: none;
+		}
+	}
+	// no icon on phones: it makes room for the music button
+	.menu-row .q-btn .q-icon {
+		display: none;
+	}
 	.menu-row .q-btn {
 		padding: 4px 6px;
 		font-size: 12px;
@@ -78,6 +89,13 @@ const menuItems = ref<ILinkOption[]>([
 	}
 	.menu-row .q-btn .q-btn__content {
 		flex-wrap: nowrap;
+	}
+}
+
+@media (max-width: 359px) {
+	.menu-row .q-btn {
+		padding: 4px 3px;
+		font-size: 11px;
 	}
 }
 
