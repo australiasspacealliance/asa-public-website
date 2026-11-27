@@ -58,7 +58,7 @@
 							<div class="cat-tiers q-mt-sm">
 								<div v-for="t in item.tiers" :key="t.label" class="cat-tier row justify-between">
 									<span class="text-grey-5">{{ t.label }}</span>
-									<span class="text-bold">{{ t.price ? `about ${fmt(t.price)} aUEC` : "quote on request" }}</span>
+									<span class="text-bold">{{ t.askUs ? "Ask us" : t.price ? `about ${fmt(t.price)} aUEC` : "quote on request" }}</span>
 								</div>
 							</div>
 							<div class="text-caption text-primary q-mt-sm">Made to order</div>
@@ -84,6 +84,7 @@ interface ITier {
 	q: number;
 	label: string;
 	price: number | null;
+	askUs?: boolean;
 	estimate: boolean;
 	canMakeNow: boolean;
 }
@@ -147,8 +148,8 @@ async function load() {
 		const res = await fetch(CATALOGUE_API_URL);
 		if (!res.ok) throw new Error(`catalogue fetch failed: ${res.status}`);
 		const data = await res.json();
-		// only items with at least one priced tier are shown; unpriced ones join automatically once they have a price
-		items.value = (Array.isArray(data.items) ? (data.items as IItem[]) : []).filter((i) => (i.tiers || []).some((t) => t.price));
+		// only items with at least one priced (or ask-us) tier are shown; unpriced ones join automatically once they have a price
+		items.value = (Array.isArray(data.items) ? (data.items as IItem[]) : []).filter((i) => (i.tiers || []).some((t) => t.price || t.askUs));
 		if (data.craftTime) craftTime.value = data.craftTime;
 	} catch (err) {
 		console.warn("[CataloguePage] couldn't load catalogue", err);
